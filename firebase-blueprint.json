@@ -1,0 +1,194 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private learner profile tracking XP, daily study streaks, and theme preference.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "xp": {
+          "type": "number"
+        },
+        "streakCount": {
+          "type": "number"
+        },
+        "longestStreak": {
+          "type": "number"
+        },
+        "lastStudyDate": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "studyDates": {
+          "type": "array",
+          "description": "Capped list of up to 60 ISO YYYY-MM-DD study dates."
+        },
+        "themePref": {
+          "type": "string",
+          "enum": ["light", "dark"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "xp", "streakCount", "longestStreak", "lastStudyDate", "studyDates", "themePref", "createdAt", "updatedAt"]
+    },
+    "LessonProgress": {
+      "title": "LessonProgress",
+      "description": "Tracks completion, notebook transcription, and quiz state for a single ESP32 lesson.",
+      "type": "object",
+      "properties": {
+        "lessonId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "moduleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "notebookCopied": {
+          "type": "boolean"
+        },
+        "quizPassed": {
+          "type": "boolean"
+        },
+        "languagePref": {
+          "type": "string",
+          "enum": ["cpp", "c"]
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["lessonId", "moduleId", "completed", "notebookCopied", "quizPassed", "languagePref", "ownerId", "updatedAt"]
+    },
+    "ProjectProgress": {
+      "title": "ProjectProgress",
+      "description": "Tracks build status, BOM checklist items, and notes for an ESP32 hardware project.",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["planned", "in_progress", "completed"]
+        },
+        "checkedBom": {
+          "type": "array",
+          "description": "Capped list of up to 24 checked BOM item identifiers."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["projectId", "status", "checkedBom", "notes", "ownerId", "updatedAt"]
+    },
+    "NotebookEntry": {
+      "title": "NotebookEntry",
+      "description": "Personal study note written by the student for physical notebook transcription.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "moduleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lessonId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "writtenInBook": {
+          "type": "boolean"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["title", "moduleId", "lessonId", "body", "writtenInBook", "ownerId", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private learner profile and gamification state scoped strictly to the owning user."
+    },
+    "/users/{userId}/lessonProgress/{lessonId}": {
+      "schema": { "$ref": "#/entities/LessonProgress" },
+      "description": "Per-lesson completion, notebook transcription, and quiz state under the owning user."
+    },
+    "/users/{userId}/projectProgress/{projectId}": {
+      "schema": { "$ref": "#/entities/ProjectProgress" },
+      "description": "Per-project build status, checked BOM items, and notes under the owning user."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/NotebookEntry" },
+      "description": "Personal study notebook entries saved by the owning user."
+    }
+  }
+}

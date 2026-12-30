@@ -1,0 +1,168 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Global Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+    function userDocExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'xp', 'streakCount', 'longestStreak', 'lastStudyDate', 'studyDates', 'themePref', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'xp', 'streakCount', 'longestStreak', 'lastStudyDate', 'studyDates', 'themePref', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.xp is number && data.xp >= 0 && data.xp <= 100000
+        && data.streakCount is number && data.streakCount >= 0 && data.streakCount <= 3650
+        && data.longestStreak is number && data.longestStreak >= 0 && data.longestStreak <= 3650
+        && data.lastStudyDate is string && data.lastStudyDate.size() <= 16
+        && data.studyDates is list && data.studyDates.size() <= 60
+        && (data.studyDates.size() == 0 || (data.studyDates[0] is string && data.studyDates[0].size() <= 16))
+        && data.themePref in ['light', 'dark']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLessonProgress(data, userId, lessonId) {
+      return data.keys().hasAll(['lessonId', 'moduleId', 'completed', 'notebookCopied', 'quizPassed', 'languagePref', 'ownerId', 'updatedAt'])
+        && data.keys().hasOnly(['lessonId', 'moduleId', 'completed', 'notebookCopied', 'quizPassed', 'languagePref', 'ownerId', 'updatedAt'])
+        && data.lessonId is string && data.lessonId == lessonId && data.lessonId.size() >= 1 && data.lessonId.size() <= 64 && data.lessonId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.moduleId is string && data.moduleId.size() >= 1 && data.moduleId.size() <= 64 && data.moduleId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.completed is bool
+        && data.notebookCopied is bool
+        && data.quizPassed is bool
+        && data.languagePref in ['cpp', 'c']
+        && data.ownerId is string && data.ownerId == userId && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProjectProgress(data, userId, projectId) {
+      return data.keys().hasAll(['projectId', 'status', 'checkedBom', 'notes', 'ownerId', 'updatedAt'])
+        && data.keys().hasOnly(['projectId', 'status', 'checkedBom', 'notes', 'ownerId', 'updatedAt'])
+        && data.projectId is string && data.projectId == projectId && data.projectId.size() >= 1 && data.projectId.size() <= 64 && data.projectId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.status in ['planned', 'in_progress', 'completed']
+        && data.checkedBom is list && data.checkedBom.size() <= 24
+        && (data.checkedBom.size() == 0 || (data.checkedBom[0] is string && data.checkedBom[0].size() <= 80))
+        && data.notes is string && data.notes.size() <= 2000
+        && data.ownerId is string && data.ownerId == userId && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotebookEntry(data, userId) {
+      return data.keys().hasAll(['title', 'moduleId', 'lessonId', 'body', 'writtenInBook', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'moduleId', 'lessonId', 'body', 'writtenInBook', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.moduleId is string && data.moduleId.size() >= 1 && data.moduleId.size() <= 64 && data.moduleId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.lessonId is string && data.lessonId.size() <= 64
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 4000
+        && data.writtenInBook is bool
+        && data.ownerId is string && data.ownerId == userId && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Match Blocks ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'xp', 'streakCount', 'longestStreak', 'lastStudyDate', 'studyDates', 'themePref', 'updatedAt']);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /lessonProgress/{lessonId} {
+        allow get: if isValidId(userId) && isValidId(lessonId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(lessonId)
+          && isOwner(userId)
+          && isValidLessonProgress(incoming(), userId, lessonId)
+          && incoming().updatedAt == request.time
+          && userDocExists(userId);
+        allow update: if isValidId(userId)
+          && isValidId(lessonId)
+          && isOwner(userId)
+          && isValidLessonProgress(incoming(), userId, lessonId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().lessonId == existing().lessonId
+          && incoming().moduleId == existing().moduleId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'notebookCopied', 'quizPassed', 'languagePref', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(lessonId) && isOwner(userId);
+      }
+
+      match /projectProgress/{projectId} {
+        allow get: if isValidId(userId) && isValidId(projectId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(projectId)
+          && isOwner(userId)
+          && isValidProjectProgress(incoming(), userId, projectId)
+          && incoming().updatedAt == request.time
+          && userDocExists(userId);
+        allow update: if isValidId(userId)
+          && isValidId(projectId)
+          && isOwner(userId)
+          && isValidProjectProgress(incoming(), userId, projectId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().projectId == existing().projectId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'checkedBom', 'notes', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(projectId) && isOwner(userId);
+      }
+
+      match /notes/{noteId} {
+        allow get: if isValidId(userId) && isValidId(noteId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(noteId)
+          && isOwner(userId)
+          && isValidNotebookEntry(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userDocExists(userId);
+        allow update: if isValidId(userId)
+          && isValidId(noteId)
+          && isOwner(userId)
+          && isValidNotebookEntry(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'moduleId', 'lessonId', 'body', 'writtenInBook', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(noteId) && isOwner(userId);
+      }
+    }
+  }
+}

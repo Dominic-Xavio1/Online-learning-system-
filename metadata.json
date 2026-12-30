@@ -1,0 +1,6 @@
+{
+  "name": "CircuitBench",
+  "description": "A clean, gamified ESP32 and embedded systems learning studio with interactive circuit diagrams, C/C++ syntax highlighting, summarized notebook notes, and real-time progress tracking grounded in Random Nerd Tutorials.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
